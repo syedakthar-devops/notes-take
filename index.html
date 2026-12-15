@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Notes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--text:#1d1d1f;--muted:#707078;--line:#deddd7;--btn:#1d1d1f;--btntext:#fff;--accent:#6477d8}
+:root[data-theme="dark"]{--bg:#16171a;--card:#212328;--text:#ececee;--muted:#a0a0aa;--line:#373940;--btn:#ececee;--btntext:#16171a;--accent:#a5b4fc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Georgia,"Times New Roman",serif;line-height:1.5;transition:background .2s,color .2s}
+.wrap{max-width:900px;margin:0 auto;padding:28px 18px 70px}
+header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:22px}
+h1{margin:0;font-size:1.8rem}
+.subtitle{color:var(--muted);font: .9rem system-ui,sans-serif;margin:4px 0 0}
+.bar,.tools,.note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input,textarea{font:inherit}
+button{font-size:.9rem;font-family:system-ui,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 13px;border-radius:8px;cursor:pointer}
+button:hover{filter:brightness(.96)}
+button.main{background:var(--btn);color:var(--btntext);border-color:var(--btn)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top-tools{display:grid;grid-template-columns:minmax(180px,1fr) 180px auto;gap:9px;margin:18px 0}
+.search,.filter{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--card);color:var(--text);font: .9rem system-ui,sans-serif}
+.stats{font: .8rem system-ui,sans-serif;color:var(--muted);margin:10px 2px 16px}
+.note{background:var(--card);border:1px solid var(--line);border-left:8px solid var(--c,#6477d8);border-radius:11px;padding:14px 16px;margin-bottom:15px;box-shadow:0 3px 14px #00000008}
+.note.pinned{outline:1px solid var(--accent)}
+.note-head{display:flex;align-items:center;gap:8px}
+.note input.title{flex:1;min-width:0;width:100%;border:0;background:transparent;font:700 1.25rem Georgia,serif;color:var(--h,var(--text));padding:4px 0}
+.pin-mark{font: .78rem system-ui,sans-serif;color:var(--accent);white-space:nowrap}
+.note textarea{width:100%;min-height:105px;border:0;background:transparent;resize:vertical;font:1rem Georgia,serif;color:var(--t,var(--text));padding:5px 0;line-height:1.6}
+.opts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border-top:1px solid var(--line);margin-top:8px;padding-top:10px;font:.8rem system-ui,sans-serif;color:var(--muted)}
+.opts label{display:flex;align-items:center;gap:5px}
+.opts input[type=color]{width:29px;height:23px;padding:0;border:1px solid var(--line);border-radius:4px;background:none}
+.opts select{border:1px solid var(--line);border-radius:6px;padding:5px;background:var(--card);color:var(--text);font:.8rem system-ui,sans-serif}
+.note-meta{font:.75rem system-ui,sans-serif;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.note-actions{margin-top:10px}
+.note-actions button{font-size:.78rem;padding:6px 10px}
+.note-actions .del{color:#d44}
+.empty{text-align:center;color:var(--muted);padding:45px 15px;font: .9rem system-ui,sans-serif;border:1px dashed var(--line);border-radius:12px}
+footer{text-align:center;color:var(--muted);font: .75rem system-ui,sans-serif;margin-top:28px}
+@media(max-width:650px){.top-tools{grid-template-columns:1fr}.bar{width:100%}.bar button{flex:1}}
+@media print{
+ :root,:root[data-theme="dark"]{--bg:#fff;--card:#fff;--text:#111;--muted:#555;--line:#ddd}
+ body{background:#fff;color:#111}
+ .wrap{max-width:none;padding:0}
+ header{margin-bottom:10px}
+ .bar,.top-tools,.stats,.opts,.note-actions,footer{display:none!important}
+ .note{box-shadow:none;break-inside:avoid;margin-bottom:12px;background:#fff!important;color:#111!important}
+ .note input.title,.note textarea{color:#111!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>My Notes</h1>
+      <p class="subtitle">A simple place for all your thoughts and study notes.</p>
+    </div>
+    <div class="bar">
+      <button id="theme">Dark mode</button>
+      <button id="add">+ Add note</button>
+      <button id="pdf" class="main">Save as PDF</button>
+    </div>
+  </header>
+
+  <div class="top-tools">
+    <input id="search" class="search" type="search" placeholder="Search your notes...">
+    <select id="categoryFilter" class="filter">
+      <option value="All">All categories</option>
+      <option>Study</option><option>Personal</option><option>Work</option><option>Ideas</option><option>Other</option>
+    </select>
+    <button id="sort">Sort: newest</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="list"></div>
+  <footer>Your notes save automatically in this browser on this PC.</footer>
+</div>
+
+<script>
+const STORAGE_KEY = 'notes';
+let notes = [];
+try { notes = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) { notes = []; }
+if (!Array.isArray(notes)) notes = [];
+notes = notes.map((n, i) => ({
+  id: n.id || String(Date.now() + i),
+  title: n.title || '',
+  body: n.body || '',
+  color: n.color || '#e8efff',
+  head: n.head || '#3b5ccc',
+  text: n.text || '#1d1d1f',
+  category: n.category || 'Other',
+  pinned: !!n.pinned,
+  created: n.created || new Date().toISOString(),
+  updated: n.updated || n.created || new Date().toISOString()
+}));
+
+const root = document.documentElement;
+try { root.dataset.theme = localStorage.getItem('theme') || 'light'; } catch(e) {}
+const list = document.getElementById('list');
+const save = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)); } catch(e) {} };
+const escapeHTML = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dateText = value => { try { return new Date(value).toLocaleString(); } catch(e) { return ''; } };
+
+function newNote() {
+  const now = new Date().toISOString();
+  return {id:String(Date.now()),title:'',body:'',color:'#e8efff',head:'#3b5ccc',text:'#1d1d1f',category:'Study',pinned:false,created:now,updated:now};
+}
+function wordCount(text) {
+  const clean = text.trim();
+  return clean ? clean.split(/\s+/).length : 0;
+}
+function visibleNotes() {
+  const query = document.getElementById('search').value.toLowerCase().trim();
+  const category = document.getElementById('categoryFilter').value;
+  let result = notes.filter(n => {
+    const matchesText = (n.title + ' ' + n.body).toLowerCase().includes(query);
+    const matchesCategory = category === 'All' || n.category === category;
+    return matchesText && matchesCategory;
+  });
+  result.sort((a,b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return newestFirst ? new Date(b.updated) - new Date(a.updated) : new Date(a.updated) - new Date(b.updated);
+  });
+  return result;
+}
+let newestFirst = true;
+
+function render() {
+  list.innerHTML = '';
+  const shown = visibleNotes();
+  document.getElementById('stats').textContent =
+    `${shown.length} shown · ${notes.length} total · ${notes.reduce((sum,n)=>sum+wordCount(n.body),0)} words`;
+  if (!shown.length) {
+    list.innerHTML = `<div class="empty">${notes.length ? 'No notes match your search.' : 'No notes yet. Press “+ Add note” to start.'}</div>`;
+    return;
+  }
+  shown.forEach(n => {
+    const el = document.createElement('article');
+    el.className = 'note' + (n.pinned ? ' pinned' : '');
+    el.style.setProperty('--c', n.color);
+    el.style.setProperty('--h', n.head);
+    el.style.setProperty('--t', n.text);
+    el.innerHTML = `
+      <div class="note-head">
+        <input class="title" aria-label="Note heading" placeholder="Heading" value="">
+        <span class="pin-mark">${n.pinned ? '📌 Pinned' : ''}</span>
+      </div>
+      <textarea aria-label="Note text" placeholder="Write your note..."></textarea>
+      <div class="opts">
+        <label>Note <input type="color" data-k="color"></label>
+        <label>Heading <input type="color" data-k="head"></label>
+        <label>Text <input type="color" data-k="text"></label>
+        <label>Category
+          <select data-k="category">
+            <option>Study</option><option>Personal</option><option>Work</option><option>Ideas</option><option>Other</option>
+          </select>
+        </label>
+      </div>
+      <div class="note-meta"><span>${escapeHTML(n.category)} · ${wordCount(n.body)} words</span><span>Edited: ${escapeHTML(dateText(n.updated))}</span></div>
+      <div class="note-actions">
+        <button class="pin">${n.pinned ? 'Unpin' : 'Pin note'}</button>
+        <button class="duplicate">Duplicate</button>
+        <button class="del">Delete</button>
+      </div>`;
+    const title = el.querySelector('.title'), body = el.querySelector('textarea');
+    title.value = n.title; body.value = n.body;
+    el.querySelectorAll('input[type=color]').forEach(input => input.value = n[input.dataset.k]);
+    el.querySelector('select[data-k="category"]').value = n.category;
+    const update = () => { n.updated = new Date().toISOString(); save(); };
+    title.oninput = () => { n.title = title.value; update(); };
+    body.oninput = () => {
+      n.body = body.value; update();
+      el.querySelector('.note-meta').innerHTML = `<span>${escapeHTML(n.category)} · ${wordCount(n.body)} words</span><span>Edited: ${escapeHTML(dateText(n.updated))}</span>`;
+      document.getElementById('stats').textContent = `${visibleNotes().length} shown · ${notes.length} total · ${notes.reduce((sum,x)=>sum+wordCount(x.body),0)} words`;
+    };
+    el.querySelectorAll('input[type=color]').forEach(input => {
+      input.oninput = () => {
+        n[input.dataset.k] = input.value;
+        const vars = {color:'--c',head:'--h',text:'--t'};
+        el.style.setProperty(vars[input.dataset.k], input.value);
+        update();
+      };
+    });
+    el.querySelector('select[data-k="category"]').onchange = e => { n.category = e.target.value; update(); render(); };
+    el.querySelector('.pin').onclick = () => { n.pinned = !n.pinned; update(); render(); };
+    el.querySelector('.duplicate').onclick = () => {
+      const copy = {...n,id:String(Date.now()),title:n.title ? n.title + ' (copy)' : 'Copy',pinned:false,created:new Date().toISOString(),updated:new Date().toISOString()};
+      notes.unshift(copy); save(); render();
+    };
+    el.querySelector('.del').onclick = () => {
+      if (confirm('Delete this note?')) { notes = notes.filter(x => x.id !== n.id); save(); render(); }
+    };
+    list.appendChild(el);
+  });
+}
+
+document.getElementById('add').onclick = () => {
+  const n = newNote(); notes.unshift(n); save();
+  document.getElementById('search').value = '';
+  document.getElementById('categoryFilter').value = 'All';
+  render();
+  const target = [...list.querySelectorAll('.note')].find(el => el.querySelector('.title'));
+  if (target) target.querySelector('.title').focus();
+};
+document.getElementById('search').oninput = render;
+document.getElementById('categoryFilter').onchange = render;
+document.getElementById('sort').onclick = () => {
+  newestFirst = !newestFirst;
+  document.getElementById('sort').textContent = newestFirst ? 'Sort: newest' : 'Sort: oldest';
+  render();
+};
+const themeBtn = document.getElementById('theme');
+const syncTheme = () => themeBtn.textContent = root.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
+themeBtn.onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('theme', root.dataset.theme); } catch(e) {}
+  syncTheme();
+};
+
+function hexRgb(hex) {
+  return [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) || 0);
+}
+document.getElementById('pdf').onclick = () => {
+  if (!notes.length) { alert('Add a note before saving a PDF.'); return; }
+  if (!window.jspdf) { alert('PDF tool did not load. Please check your internet connection and reload the page.'); return; }
+  const doc = new window.jspdf.jsPDF({unit:'pt',format:'a4'});
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 46;
+  let y = M;
+  doc.setFont('helvetica','bold'); doc.setFontSize(21); doc.setTextColor(25);
+  doc.text('My Notes',M,y); y += 30;
+  const ordered = [...notes].sort((a,b) => (b.pinned-a.pinned) || (new Date(b.updated)-new Date(a.updated)));
+  ordered.forEach(n => {
+    const titleLines = doc.splitTextToSize(n.title || 'Untitled',W-M*2-30);
+    const bodyLines = doc.splitTextToSize(n.body || '',W-M*2-30);
+    const needed = 24 + titleLines.length*18 + bodyLines.length*15 + 24;
+    if (y + Math.min(needed, H-M*2) > H-M) { doc.addPage(); y=M; }
+    const startY = y;
+    doc.setFillColor(...hexRgb(n.color)); doc.roundedRect(M,startY-13,W-M*2,Math.min(needed,H-M*2),6,6,'F');
+    doc.setFillColor(...hexRgb(n.color)); doc.rect(M,startY-13,5,Math.min(needed,H-M*2),'F');
+    y += 3;
+    if (n.pinned) { doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(90); doc.text('PINNED',M+15,y); y+=13; }
+    doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(...hexRgb(n.head));
+    titleLines.forEach(line => { if(y>H-M){doc.addPage();y=M;} doc.text(line,M+15,y); y+=18; });
+    y+=3;
+    doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...hexRgb(n.text));
+    bodyLines.forEach(line => { if(y>H-M){doc.addPage();y=M;} doc.text(line,M+15,y); y+=15; });
+    y+=5;
+    doc.setFont('helvetica','italic'); doc.setFontSize(8); doc.setTextColor(100);
+    doc.text(`${n.category} · Edited ${dateText(n.updated)}`,M+15,y); y+=22;
+  });
+  doc.save('my-notes.pdf');
+};
+
+syncTheme();
+save();
+render();
+</script>
+</body>
+</html>
